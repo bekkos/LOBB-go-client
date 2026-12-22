@@ -36,8 +36,13 @@ func main() {
 			FontSize:    settings.FontSize(),
 		})
 
-		rules = append(rules, style.Name("player-album-title").FontSize(8).ForegroundColor(color.White))
-		rules = append(rules, style.Name("player-song-artist").FontSize(12).ForegroundColor(color.White))
+		rules = append(rules,
+			style.Name("player-album-title").FontSize(8).ForegroundColor(color.White),
+			style.Name("player-song-artist").FontSize(12).ForegroundColor(color.White),
+			style.Name("control-button").BackgroundColor(color.Transparent),
+			style.Name("control-icon").ForegroundColor(color.White),
+			style.Name("control-icon").State(style.Hovered).ForegroundColor(color.RGBA{60, 60, 60, 2}),
+		)
 
 		var CONTROL_BUTTON_SIZE float32 = 24.0
 
@@ -62,24 +67,24 @@ func main() {
 									}),
 									ui.Label("1:42 / 2:55"),
 									ui.HBox(
-										ui.Button().Content(ui.Icon(backIcon).Size(CONTROL_BUTTON_SIZE)).OnClick(func() {
+										ui.Button().Content(ui.Icon(backIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")).OnClick(func() {
 											decrementAndUpdate(&currentSongIndex, &currentSong, &albumCoverImage, songs)
-										}),
+										}).Style("control-button"),
 										ui.Button().Content(
 											ui.Build(func() ui.View {
 												if isPlaying.Get() {
-													return ui.Icon(pauseIcon).Size(CONTROL_BUTTON_SIZE)
+													return ui.Icon(pauseIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")
 												} else {
-													return ui.Icon(playIcon).Size(CONTROL_BUTTON_SIZE)
+													return ui.Icon(playIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")
 												}
 											})).OnClick(func() {
 											isPlaying.Update(func(old bool) bool {
 												return !old
 											})
-										}).Padding(6),
-										ui.Button().Content(ui.Icon(forwardIcon).Size(CONTROL_BUTTON_SIZE)).OnClick(func() {
+										}).Style("control-button"),
+										ui.Button().Content(ui.Icon(forwardIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")).OnClick(func() {
 											incrementAndUpdate(&currentSongIndex, &currentSong, &albumCoverImage, songs)
-										}),
+										}).Style("control-button"),
 									).Spacing(6).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter),
 								).Spacing(6).MainAlign(layout.MainCenter).
 									CrossAlign(layout.CrossCenter),
