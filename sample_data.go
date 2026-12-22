@@ -8,11 +8,13 @@ var sampleData = func() ([]Artist, []Album, []Song) {
 	albums := []Album{
 		{Title: "MM..FOOD", Genre: "rap", CoverArtId: 1},
 		{Title: "Take Me To Your Leader", Genre: "rap", CoverArtId: 2},
+		{Title: "BORN LIKE THIS", Genre: "rap", CoverArtId: 3},
 	}
 	songs := []Song{
 		{Title: "Kon Karne", Artist: artists[0], Album: albums[0], Duration: 233},
 		{Title: "Rapp Snitch Knishes", Artist: artists[0], Album: albums[0], Duration: 233},
 		{Title: "Fazers", Artist: artists[1], Album: albums[1], Duration: 233},
+		{Title: "THAT'S THAT", Artist: artists[0], Album: albums[2], Duration: 233},
 	}
 
 	return artists, albums, songs
