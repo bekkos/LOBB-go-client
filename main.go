@@ -1,12 +1,10 @@
 package main
 
 import (
-	"fmt"
 	"image/color"
 	"log"
 
 	"github.com/golang-gui/goui/gui"
-	"github.com/golang-gui/goui/layout"
 	"github.com/golang-gui/goui/style"
 	"github.com/golang-gui/goui/theme/modern"
 	"github.com/golang-gui/goui/ui"
@@ -20,8 +18,6 @@ func main() {
 	currentSongIndex := ui.MakeState(0)
 	currentSong := ui.MakeState(songs[currentSongIndex.Get()])
 	albumCoverImage := ui.MakeState(getAlbumCover(currentSong.Get().Album.CoverArtId))
-
-	backIcon, pauseIcon, playIcon, forwardIcon := getControlIcons()
 
 	if currentView.Get() == ApplicationState(Artistlist) {
 		log.Fatal("MMM")
@@ -44,8 +40,6 @@ func main() {
 			style.Name("control-icon").State(style.Hovered).ForegroundColor(color.RGBA{60, 60, 60, 2}),
 		)
 
-		var CONTROL_BUTTON_SIZE float32 = 24.0
-
 		return ui.Root().
 			StyleSheet(style.Sheet(rules...)).
 			Windows(
@@ -54,41 +48,11 @@ func main() {
 					Size(1280, 720).
 					Content(
 						ui.Build(func() ui.View {
-							return AlbumBackground(albumCoverImage.Get(), isPlaying.Get(),
-								ui.VBox(
-									ui.Build(func() ui.View {
-										return ui.Image(albumCoverImage.Get()).ContentSize(256, 256)
-									}),
-									ui.Build(func() ui.View {
-										return ui.Label(fmt.Sprintf("%s - %s", currentSong.Get().Title, currentSong.Get().Artist.Name)).Style("player-song-artist")
-									}),
-									ui.Build(func() ui.View {
-										return ui.Label(fmt.Sprintf("%s", currentSong.Get().Album.Title)).Style("player-album-title")
-									}),
-									ui.Label("1:42 / 2:55"),
-									ui.HBox(
-										ui.Button().Content(ui.Icon(backIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")).OnClick(func() {
-											decrementAndUpdate(&currentSongIndex, &currentSong, &albumCoverImage, songs)
-										}).Style("control-button"),
-										ui.Button().Content(
-											ui.Build(func() ui.View {
-												if isPlaying.Get() {
-													return ui.Icon(pauseIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")
-												} else {
-													return ui.Icon(playIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")
-												}
-											})).OnClick(func() {
-											isPlaying.Update(func(old bool) bool {
-												return !old
-											})
-										}).Style("control-button"),
-										ui.Button().Content(ui.Icon(forwardIcon).Size(CONTROL_BUTTON_SIZE).Style("control-icon")).OnClick(func() {
-											incrementAndUpdate(&currentSongIndex, &currentSong, &albumCoverImage, songs)
-										}).Style("control-button"),
-									).Spacing(6).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter),
-								).Spacing(6).MainAlign(layout.MainCenter).
-									CrossAlign(layout.CrossCenter),
-							)
+							if currentView.Get() == ApplicationState(Player) {
+								return AlbumBackground(albumCoverImage.Get(), isPlaying.Get(),
+									PlayerComponent(&albumCoverImage, &currentSong, &currentSongIndex, &isPlaying, songs))
+							}
+							return nil
 						}),
 					).
 					Center(true),
