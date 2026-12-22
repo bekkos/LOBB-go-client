@@ -12,7 +12,7 @@ import (
 
 func main() {
 	currentView := ui.MakeState(ApplicationState(Player))
-	isPlaying := ui.MakeState(false)
+	isPlaying := ui.MakeState(true)
 	_, _, songs := sampleData()
 
 	currentSongIndex := ui.MakeState(0)
