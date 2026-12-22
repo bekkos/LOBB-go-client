@@ -19,10 +19,6 @@ func main() {
 	currentSong := ui.MakeState(songs[currentSongIndex.Get()])
 	albumCoverImage := ui.MakeState(getAlbumCover(currentSong.Get().Album.CoverArtId))
 
-	if currentView.Get() == ApplicationState(Artistlist) {
-		log.Fatal("MMM")
-	}
-
 	err := ui.Run("no.bekko.musigo", func(app ui.App) ui.RootView {
 		settings := app.Settings()
 		rules := modern.Rules(modern.Options{
