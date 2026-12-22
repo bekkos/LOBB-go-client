@@ -45,7 +45,7 @@ func main() {
 			StyleSheet(style.Sheet(rules...)).
 			Windows(
 				ui.Window("main").
-					Title("Musigo").
+					Title("LOBB - Low Orbit Beat Blaster").
 					Size(1280, 720).
 					Content(
 						ui.Build(func() ui.View {
