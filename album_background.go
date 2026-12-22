@@ -37,16 +37,23 @@ func (*albumBackgroundView) Mount(ui.BuildContext) gui.Widget {
 	w := &albumBackgroundWidget{}
 	w.ConnectMount(func() {
 		if root := w.Root(); root != nil {
-			// The paint request schedules the next animation frame.
-			w.afterPaint = root.ConnectAfterPaint(func(gui.Painter, geometry.Rectangle) {
-				if (!w.fadeStart.IsZero() || !w.playStarted.IsZero()) && gui.IsDrawable(w) {
-					_ = root.RequestPaint()
-				}
-			})
+			w.frameHandles = signal.Handles{
+				root.ConnectFrame(func(time.Time) {
+					if w.animating() {
+						w.RequestPaint()
+					}
+				}),
+				root.ConnectAfterPaint(func(gui.Painter, geometry.Rectangle) {
+					if w.animating() && gui.IsDrawable(w) {
+						_ = root.RequestPaint()
+					}
+				}),
+			}
 		}
 	})
 	w.ConnectUnmount(func() {
-		signal.Handles{w.afterPaint}.Disconnect()
+		w.frameHandles.Disconnect()
+		w.frameHandles = nil
 	})
 	return w
 }
@@ -76,12 +83,16 @@ func (*albumBackgroundView) Unmount(ui.BuildContext, gui.Widget) {}
 
 type albumBackgroundWidget struct {
 	gui.WidgetBase
-	from, to    albumGradient
-	fadeStart   time.Time
-	playStarted time.Time
-	playElapsed time.Duration
-	initialized bool
-	afterPaint  signal.Handle
+	from, to     albumGradient
+	fadeStart    time.Time
+	playStarted  time.Time
+	playElapsed  time.Duration
+	initialized  bool
+	frameHandles signal.Handles
+}
+
+func (w *albumBackgroundWidget) animating() bool {
+	return !w.fadeStart.IsZero() || !w.playStarted.IsZero()
 }
 
 func (w *albumBackgroundWidget) Paint(p gui.Painter) {
@@ -95,7 +106,7 @@ func (w *albumBackgroundWidget) Paint(p gui.Painter) {
 	if !w.playStarted.IsZero() {
 		elapsed += now.Sub(w.playStarted)
 	}
-	const driftPeriod = 18 * time.Second
+	const driftPeriod = 36 * time.Second
 	phase := 2 * math.Pi * float64(elapsed%driftPeriod) / float64(driftPeriod)
 	swing := float32(math.Sin(phase))
 	arc := float32(1-math.Cos(phase)) / 2
@@ -109,24 +120,102 @@ func (w *albumBackgroundWidget) Paint(p gui.Painter) {
 	midTone := blendAlbumColor(gradient.primary, gradient.secondary, .48)
 	coolTone := blendAlbumColor(gradient.secondary, graphics.RGB(92, 106, 141), .55)
 	drawAlbumGlow(p, size.Width*(.14+.19*arc), size.Height*(.22+.10*swing),
-		scale*.29, gradient.primary, 100)
+		scale*.29, gradient.primary, 100, phase, 0)
 	drawAlbumGlow(p, size.Width*(.86-.18*arc), size.Height*(.76-.11*swing),
-		scale*.33, gradient.secondary, 105)
+		scale*.33, gradient.secondary, 105, phase, 1.6)
 	drawAlbumGlow(p, size.Width*(.69+.09*swing), size.Height*(.12+.14*arc),
-		scale*.25, midTone, 78)
+		scale*.25, midTone, 78, phase, 3)
 	drawAlbumGlow(p, size.Width*(.28-.09*swing), size.Height*(.87-.13*arc),
-		scale*.27, coolTone, 72)
+		scale*.27, coolTone, 72, phase, 4.5)
 }
 
-func drawAlbumGlow(p gui.Painter, x, y, radius float32, tone graphics.Color, opacity uint8) {
-	rect := geometry.Rect(x-radius, y-radius, radius*2, radius*2)
-	r, g, b, _ := tone.RGBA8()
-	p.DrawBoxShadow(rect, geometry.UniformCornerRadius(radius), graphics.BoxShadow{
-		Color:      graphics.RGBA(r, g, b, opacity),
-		BlurRadius: radius * 1.35,
-	})
+const (
+	albumGlowResolution = 192
+	albumGlowAngles     = 256
+)
+
+type albumGlowSample struct {
+	distance float32
+	angle    uint8
 }
 
+// Reuse the polar coordinates across frames and emitters.
+var albumGlowGrid = func() [albumGlowResolution * albumGlowResolution]albumGlowSample {
+	var grid [albumGlowResolution * albumGlowResolution]albumGlowSample
+	for i := range grid {
+		x := (float64(i%albumGlowResolution)+.5)*2/albumGlowResolution - 1
+		y := (float64(i/albumGlowResolution)+.5)*2/albumGlowResolution - 1
+		angle := math.Atan2(y, x) * albumGlowAngles / (2 * math.Pi)
+		grid[i] = albumGlowSample{
+			distance: float32(math.Hypot(x, y)),
+			angle:    uint8(int(math.Round(angle)) & (albumGlowAngles - 1)),
+		}
+	}
+	return grid
+}()
+
+func drawAlbumGlow(p gui.Painter, x, y, radius float32, tone graphics.Color, opacity uint8, phase, offset float64) {
+	if radius <= 0 {
+		return
+	}
+
+	// The inner and outer contours morph at different phases. Interpolating
+	// between them lets the glow change shape throughout its falloff.
+	outer := albumGlowContour(phase+offset, offset)
+	inner := albumGlowContour(phase+offset+1.25, offset)
+	pixels := image.NewRGBA(image.Rect(0, 0, albumGlowResolution, albumGlowResolution))
+	dither := [4][4]float32{
+		{0, 8, 2, 10},
+		{12, 4, 14, 6},
+		{3, 11, 1, 9},
+		{15, 7, 13, 5},
+	}
+	for i, sample := range &albumGlowGrid {
+		outerRadius := outer[sample.angle]
+		if sample.distance >= outerRadius {
+			continue
+		}
+		inward := 1 - sample.distance/outerRadius
+		contour := outerRadius + (inner[sample.angle]-outerRadius)*inward
+		t := max(0, 1-sample.distance/contour)
+
+		// Smoothstep has no hard edge. Dither the final byte conversion
+		// so even faint colors don't form visible opacity bands.
+		alpha := float32(opacity) * t * t * (3 - 2*t)
+		threshold := (dither[(i/albumGlowResolution)%4][i%4] + .5) / 16
+		pixel := pixels.Pix[i*4 : i*4+4]
+		pixel[0] = uint8(tone.R*alpha + threshold)
+		pixel[1] = uint8(tone.G*alpha + threshold)
+		pixel[2] = uint8(tone.B*alpha + threshold)
+		pixel[3] = uint8(alpha + threshold)
+	}
+
+	img, err := p.NewImage(pixels)
+	if err != nil {
+		return
+	}
+	defer img.Destroy()
+	halfSize := radius * 3
+	p.DrawImage(geometry.Rect(x-halfSize, y-halfSize, 2*halfSize, 2*halfSize), img)
+}
+
+func albumGlowContour(morph, offset float64) [albumGlowAngles]float32 {
+	stretch := .10 + .29*(1+math.Cos(morph))/2
+	lobes := .04 + .22*(1-math.Cos(morph))/2
+	lean := .19 * math.Sin(morph)
+	axis := offset + .85*math.Sin(morph)
+	lobeAngle := .5*offset + .55*math.Sin(morph-.8)
+
+	var contour [albumGlowAngles]float32
+	for i := range contour {
+		angle := 2 * math.Pi * float64(i) / albumGlowAngles
+		contour[i] = .6 * float32(1+
+			stretch*math.Cos(2*(angle-axis))+
+			lobes*math.Cos(3*(angle-lobeAngle))+
+			lean*math.Sin(angle-offset))
+	}
+	return contour
+}
 func (w *albumBackgroundWidget) gradientAt(now time.Time) albumGradient {
 	if w.fadeStart.IsZero() {
 		return w.to
@@ -155,7 +244,12 @@ func coverGradient(cover image.Image) albumGradient {
 	mute := func(tone graphics.Color) graphics.Color {
 		luma := .2126*tone.R + .7152*tone.G + .0722*tone.B
 		gray := graphics.Color{R: luma, G: luma, B: luma, A: 1}
-		return blendAlbumColor(blendAlbumColor(tone, gray, .35), graphics.RGB(36, 40, 53), .24)
+		muted := blendAlbumColor(blendAlbumColor(tone, gray, .35), graphics.RGB(36, 40, 53), .24)
+		// Lift dark accents without making already-bright cover colors stronger.
+		const minimumPeak = .48
+		peak := max(muted.R, muted.G, muted.B)
+		lift := max(0, minimumPeak-peak) / max(1-peak, .01)
+		return blendAlbumColor(muted, graphics.RGB(255, 255, 255), lift)
 	}
 	primary, secondary = mute(primary), mute(secondary)
 	return albumGradient{
