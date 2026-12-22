@@ -2,36 +2,14 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"log"
 
+	"github.com/golang-gui/goui/gui"
 	"github.com/golang-gui/goui/layout"
+	"github.com/golang-gui/goui/style"
 	"github.com/golang-gui/goui/theme/modern"
 	"github.com/golang-gui/goui/ui"
-)
-
-type ApplicationState int
-type Artist struct {
-	Name   string
-	Genres []string
-}
-type Album struct {
-	Title      string
-	Artist     Artist
-	Genre      string
-	CoverArtId int
-}
-type Song struct {
-	Title    string
-	Artist   Artist
-	Duration int
-	Album    Album
-}
-
-const (
-	Player ApplicationState = iota
-	Songlist
-	Albumlist
-	Artistlist
 )
 
 func main() {
@@ -50,8 +28,21 @@ func main() {
 	}
 
 	err := ui.Run("no.bekko.musigo", func(app ui.App) ui.RootView {
+		settings := app.Settings()
+		rules := modern.Rules(modern.Options{
+			Dark:        settings.ColorScheme() == gui.ColorSchemeDark,
+			AccentColor: settings.AccentColor(),
+			FontFamily:  settings.FontFamily(),
+			FontSize:    settings.FontSize(),
+		})
+
+		rules = append(rules, style.Name("player-album-title").FontSize(8).ForegroundColor(color.White))
+		rules = append(rules, style.Name("player-song-artist").FontSize(12).ForegroundColor(color.White))
+
+		var CONTROL_BUTTON_SIZE float32 = 24.0
+
 		return ui.Root().
-			StyleSheet(modern.FromSettings(app.Settings())).
+			StyleSheet(style.Sheet(rules...)).
 			Windows(
 				ui.Window("main").
 					Title("Musigo").
@@ -64,26 +55,29 @@ func main() {
 										return ui.Image(albumCoverImage.Get()).ContentSize(256, 256)
 									}),
 									ui.Build(func() ui.View {
-										return ui.Label(fmt.Sprintf("%s - %s", currentSong.Get().Title, currentSong.Get().Artist.Name))
+										return ui.Label(fmt.Sprintf("%s - %s", currentSong.Get().Title, currentSong.Get().Artist.Name)).Style("player-song-artist")
+									}),
+									ui.Build(func() ui.View {
+										return ui.Label(fmt.Sprintf("%s", currentSong.Get().Album.Title)).Style("player-album-title")
 									}),
 									ui.Label("1:42 / 2:55"),
 									ui.HBox(
-										ui.Button().Content(ui.Icon(backIcon).Size(32)).OnClick(func() {
+										ui.Button().Content(ui.Icon(backIcon).Size(CONTROL_BUTTON_SIZE)).OnClick(func() {
 											decrementAndUpdate(&currentSongIndex, &currentSong, &albumCoverImage, songs)
 										}),
 										ui.Button().Content(
 											ui.Build(func() ui.View {
 												if isPlaying.Get() {
-													return ui.Icon(pauseIcon).Size(32)
+													return ui.Icon(pauseIcon).Size(CONTROL_BUTTON_SIZE)
 												} else {
-													return ui.Icon(playIcon).Size(32)
+													return ui.Icon(playIcon).Size(CONTROL_BUTTON_SIZE)
 												}
 											})).OnClick(func() {
 											isPlaying.Update(func(old bool) bool {
 												return !old
 											})
 										}).Padding(6),
-										ui.Button().Content(ui.Icon(forwardIcon).Size(32)).OnClick(func() {
+										ui.Button().Content(ui.Icon(forwardIcon).Size(CONTROL_BUTTON_SIZE)).OnClick(func() {
 											incrementAndUpdate(&currentSongIndex, &currentSong, &albumCoverImage, songs)
 										}),
 									).Spacing(6).MainAlign(layout.MainCenter).CrossAlign(layout.CrossCenter),
